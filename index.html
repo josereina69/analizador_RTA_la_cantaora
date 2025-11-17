@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analizador RTA Profesional</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos base: Tema oscuro de estudio de audio */
+        :root {
+            --primary: #FFD700; /* Dorado/Amarillo para resaltar */
+            --highlight: #f85149; /* Rojo para selección */
+            --background: #0d1117; /* Fondo muy oscuro */
+            --card-bg: #161b22;
+            --text-light: #c9d1d9;
+            --input-bg: #21262d;
+            --grid-color: #30363d;
+            --danger: #f85149;
+            --info: #4285F4;
+            --success: #4CAF50;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background);
+            color: var(--text-light);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .app-container {
+            width: 100%;
+            max-width: 800px;
+        }
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.7);
+            padding: 30px;
+        }
+        .input-style {
+            background-color: var(--input-bg);
+            color: var(--text-light);
+            border: 1px solid #30363d;
+            padding: 10px 14px;
+            border-radius: 8px;
+            width: 100%;
+            transition: border-color 0.2s;
+        }
+        .input-style:focus {
+            border-color: var(--primary);
+            outline: none;
+        }
+        #rtaCanvas {
+            width: 100%;
+            height: 350px;
+            background-color: #000;
+            border-radius: 8px;
+            border: 2px solid var(--primary);
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 10px rgba(255, 215, 0, 0.2);
+            /* Importante para que los eventos táctiles y de ratón funcionen */
+            touch-action: none; 
+            cursor: pointer;
+        }
+        .main-button {
+            background-color: var(--primary);
+            color: #000;
+            font-weight: 700;
+            padding: 16px;
+            border-radius: 8px;
+            width: 100%;
+            transition: transform 0.1s, background-color 0.2s;
+            box-shadow: 0 4px #b8a032;
+        }
+        .main-button:active {
+            box-shadow: none;
+            transform: translateY(4px);
+        }
+        .main-button:hover {
+            background-color: #ffe066;
+        }
+        .main-button.stop {
+            background-color: var(--danger);
+            box-shadow: 0 4px #a8352f;
+            color: white;
+        }
+        .main-button.stop:hover {
+            background-color: #ff6e65;
+        }
+        .main-button.stop:active {
+            box-shadow: none;
+            transform: translateY(4px);
+        }
+        .status-message {
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            margin-top: 15px;
+            font-size: 0.9rem;
+        }
+        .status-message.error {
+            background-color: rgba(248, 81, 73, 0.2);
+            border: 1px solid var(--danger);
+            color: var(--danger);
+        }
+        .status-message.success {
+            background-color: rgba(76, 175, 80, 0.2);
+            border: 1px solid #4CAF50;
+            color: #4CAF50;
+        }
+        .status-message.info {
+            background-color: rgba(66, 133, 244, 0.2);
+            border: 1px solid var(--info);
+            color: var(--info);
+        }
+        /* Estilo para el medidor de nivel de entrada */
+        #inputLevelMeter {
+            height: 12px;
+            background-color: var(--input-bg);
+            border-radius: 4px;
+            overflow: hidden;
+            border: 1px solid var(--grid-color);
+        }
+        #levelBar {
+            height: 100%;
+            width: 0%;
+            transition: width 0.05s ease-out; 
+            background: linear-gradient(90deg, var(--success) 0%, #FFA500 70%, var(--danger) 100%);
+        }
+
+        /* Estilo para el Range Slider (Mejora estética en móvil) */
+        .range-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: var(--primary);
+            cursor: pointer;
+            border-radius: 50%;
+            box-shadow: 0 0 5px rgba(255, 215, 0, 0.7);
+        }
+        .range-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: var(--primary);
+            cursor: pointer;
+            border-radius: 50%;
+            box-shadow: 0 0 5px rgba(255, 215, 0, 0.7);
+        }
+        /* Estilos para los botones de filtro */
+        .filter-btn {
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            transition: background-color 0.1s, box-shadow 0.1s;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+        .filter-btn.active {
+            box-shadow: 0 0 0 3px var(--primary), 0 0 0 5px rgba(255, 215, 0, 0.5);
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <h1 class="text-4xl font-extrabold text-center mb-6" style="color: var(--primary);">
+        Analizador RTA Profesional
+    </h1>
+
+    <div id="rta-tool" class="card">
+        
+        <!-- Canvas para el RTA -->
+        <canvas id="rtaCanvas" width="800" height="350"></canvas>
+        
+        <!-- PICO DE FRECUENCIA, SELECTOR y MEDIDOR DE NIVEL -->
+        <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
+            
+            <!-- Medidor de Nivel de Entrada (RMS) -->
+            <div class="flex-grow w-full sm:w-auto sm:min-w-[120px]">
+                <p class="text-xs mb-1 text-gray-400">Nivel de Entrada (RMS)</p>
+                <div id="inputLevelMeter">
+                    <div id="levelBar"></div>
+                </div>
+            </div>
+
+            <!-- Pico Detectado -->
+            <div id="peakFreqDisplay" class="text-sm font-mono p-2 rounded bg-gray-700 text-center flex-grow" style="color: var(--primary); background-color: #21262d; border: 1px solid #30363d;">
+                Pico Detectado: -- Hz
+            </div>
+
+            <!-- Frecuencia Seleccionada por el Usuario -->
+            <div id="selectedFreqDisplay" class="text-sm font-mono p-2 rounded bg-gray-700 text-center flex-grow" style="color: var(--highlight); background-color: #21262d; border: 1px solid #30363d;">
+                Tocar para Analizar Banda
+            </div>
+            
+        </div>
+
+        <!-- Botón de Control Principal -->
+        <button id="rtaButton" class="main-button" onclick="toggleAnalyzer()">
+            Iniciar Micrófono / RTA
+        </button>
+        
+        <!-- Mensaje de Estado -->
+        <p id="rtaStatus" class="status-message info">Haz clic en Iniciar para comenzar el análisis.</p>
+        
+        <!-- Controles de Configuración -->
+        <div class="mt-8 pt-4 border-t border-gray-700">
+            <h3 class="text-xl font-semibold mb-4 text-center">Configuración de Análisis</h3>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                
+                <!-- 1. Gain Control (CRÍTICO para bajo volumen) -->
+                <div class="col-span-1 sm:col-span-2">
+                    <label for="gainControl" class="block text-sm font-medium mb-1 text-gray-400">Ganancia de Micrófono (Amplitud): <span id="gainValueDisplay" class="font-bold text-white">1.0x</span></label>
+                    <input type="range" id="gainControl" min="0.1" max="10.0" step="0.1" value="1.0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer range-lg dark:bg-gray-700 range-slider" oninput="updateGain()">
+                </div>
+                
+                <!-- 2. FFT Size (Resolución) -->
+                <div>
+                    <label for="fftSizeSelect" class="block text-sm font-medium mb-1 text-gray-400">Tamaño FFT:</label>
+                    <select id="fftSizeSelect" class="input-style" onchange="updateAnalyzerSettings()">
+                        <option value="512">512</option>
+                        <option value="1024" selected>1024 (Recomendado)</option>
+                        <option value="2048">2048</option>
+                        <option value="4096">4096 (Máx. Res.)</option>
+                    </select>
+                </div>
+                
+                <!-- 3. Smoothing (Suavizado) -->
+                <div>
+                    <label for="smoothingSelect" class="block text-sm font-medium mb-1 text-gray-400">Suavizado (Averaging):</label>
+                    <select id="smoothingSelect" class="input-style" onchange="updateAnalyzerSettings()">
+                        <option value="0.2">20% (Rápido)</option>
+                        <option value="0.5">50% (Normal)</option>
+                        <option value="0.8">80% (Lento)</option>
+                        <option value="0.95" selected>95% (Máx)</option>
+                    </select>
+                </div>
+                
+                <!-- 4. Rango de dB -->
+                <div>
+                    <label for="dbRangeSelect" class="block text-sm font-medium mb-1 text-gray-400">Rango dB (Piso de Ruido):</label>
+                    <select id="dbRangeSelect" class="input-style" onchange="updateAnalyzerSettings()">
+                        <option value="-60">-60 dB (Estándar)</option>
+                        <option value="-80">-80 dB (Sensible)</option>
+                        <option value="-100" selected>-100 dB (Máx. Sens.)</option>
+                        <option value="-120">-120 dB</option>
+                    </select>
+                </div>
+                
+                <!-- 5. Tipo de Vista -->
+                <div>
+                    <label for="viewTypeSelect" class="block text-sm font-medium mb-1 text-gray-400">Tipo de Gráfico:</label>
+                    <select id="viewTypeSelect" class="input-style" onchange="setViewType()">
+                        <option value="line">Línea Suavizada</option>
+                        <option value="bar" selected>Barras RTA</option>
+                    </select>
+                </div>
+                
+                <!-- Tono de Prueba (Diagnóstico) -->
+                <div class="sm:col-span-2 lg:col-span-4">
+                    <label for="testToneSlider" class="block text-sm font-medium mb-1 text-gray-400">Tono de Prueba (Generador de Señal): <span id="testToneFreqDisplay" class="font-bold text-white">440 Hz</span></label>
+                    
+                    <div class="flex gap-4 items-center mb-2">
+                        <!-- CAMPO DE ENTRADA MANUAL -->
+                        <input type="number" id="testToneInput" min="20" max="20000" step="1" value="440" 
+                               class="input-style w-32 text-center" 
+                               oninput="handleInputFreq(this.value)">
+
+                        <button id="toneButton" class="text-sm font-semibold py-2 px-4 rounded-lg transition duration-200 bg-blue-500 text-white hover:bg-blue-600 flex-grow" onclick="toggleTestTone()">
+                            Generar Tono
+                        </button>
+                    </div>
+
+                    <!-- SLIDER DE FRECUENCIA -->
+                    <input type="range" id="testToneSlider" min="20" max="20000" step="1" value="440" 
+                           class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer range-lg dark:bg-gray-700 range-slider" 
+                           oninput="handleSliderFreq(this.value)">
+                </div>
+                
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // ====================================================================
+    // CONFIGURACIÓN GLOBAL Y CONSTANTES
+    // ====================================================================
+    let audioContext = null;
+    let analyser = null;
+    let gainNode = null; 
+    let stream = null; 
+    let source = null; 
+    let oscillator = null; 
+    let animationFrameId = null;
+    let rtaRunning = false;
+    let toneRunning = false;
+    let selectedBarIndex = -1; 
+    
+    const canvas = document.getElementById('rtaCanvas');
+    const canvasContext = canvas.getContext('2d');
+    const statusElement = document.getElementById('rtaStatus');
+    const rtaButton = document.getElementById('rtaButton');
+    const toneButton = document.getElementById('toneButton');
+    const levelBar = document.getElementById('levelBar');
+    const gainControl = document.getElementById('gainControl');
+    const selectedFreqDisplay = document.getElementById('selectedFreqDisplay');
+    const testToneFreqDisplay = document.getElementById('testToneFreqDisplay');
+    const testToneSlider = document.getElementById('testToneSlider');
+    const testToneInput = document.getElementById('testToneInput');
+    
+    let dataArray = null; 
+    let timeDomainData = null; 
+    
+    const MAX_DB = 0; 
+    const MIN_AUDIBLE_FREQ = 20; 
+    const SAMPLE_RATE_DEFAULT = 48000; 
+    const START_X_OFFSET = 35; 
+    const NUM_LOG_BARS = 60; 
+
+    // Colores usados directamente en Canvas 
+    const PRIMARY_COLOR = '#FFD700'; 
+    const GRID_COLOR = '#30363d'; 
+    const TEXT_COLOR = '#c9d1d9'; 
+    const HIGHLIGHT_COLOR = '#f85149'; // Rojo para la barra seleccionada
+
+    // ====================================================================
+    // INICIALIZACIÓN Y HANDLERS
+    // ====================================================================
+
+    document.addEventListener('DOMContentLoaded', () => {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        drawGrid(parseInt(document.getElementById('dbRangeSelect').value), SAMPLE_RATE_DEFAULT);
+        updateGain(); // Inicializar el valor de ganancia en el display
+        
+        // Configurar los listeners interactivos para el canvas
+        canvas.addEventListener('click', handleCanvasInteraction);
+        canvas.addEventListener('touchstart', handleCanvasInteraction);
+    });
+    
+    /**
+     * Maneja las interacciones del usuario (click o toque) en el canvas
+     * y selecciona la banda RTA correspondiente.
+     */
+    function handleCanvasInteraction(event) {
+        if (!rtaRunning || document.getElementById('viewTypeSelect').value !== 'bar') {
+            selectedBarIndex = -1;
+            selectedFreqDisplay.textContent = 'Tocar para Analizar Banda';
+            return;
+        }
+
+        // Obtener la posición X del evento
+        let clientX;
+        if (event.touches) {
+            // Manejar toque (touchstart)
+            clientX = event.touches[0].clientX;
+        } else {
+            // Manejar click de ratón
+            clientX = event.clientX;
+        }
+
+        const rect = canvas.getBoundingClientRect();
+        const x_coord = clientX - rect.left;
+        
+        // Calcular la posición dentro del área de dibujo del espectro
+        const width = canvas.width;
+        const spectrumWidth = width - START_X_OFFSET;
+
+        if (x_coord < START_X_OFFSET) {
+            selectedBarIndex = -1;
+            selectedFreqDisplay.textContent = 'Tocar para Analizar Banda';
+            return; 
+        }
+
+        // Mapear la coordenada X a un índice de barra logarítmica (0 a NUM_LOG_BARS-1)
+        const relativeX = x_coord - START_X_OFFSET;
+        const barIndex = Math.floor((relativeX / spectrumWidth) * NUM_LOG_BARS);
+        
+        // Asegurarse de que el índice sea válido
+        selectedBarIndex = Math.min(NUM_LOG_BARS - 1, Math.max(0, barIndex));
+        
+        // Forzar un redibujo para mostrar la barra seleccionada
+        drawRTA();
+
+        // Evitar el zoom o scroll de la página en móvil
+        if (event.touches) {
+            event.preventDefault(); 
+        }
+    }
+
+    /**
+     * Inicializa y reanuda el AudioContext de forma robusta.
+     */
+    async function initAudioContext() {
+        if (!audioContext) {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            console.log("AudioContext creado.");
+        }
+        
+        if (audioContext.state !== 'running') {
+            await audioContext.resume();
+            console.log(`AudioContext reanudado. Estado: ${audioContext.state}`);
+        }
+
+        if (audioContext.state !== 'running') {
+            throw new Error("AudioContext failed to start or resume after user interaction.");
+        }
+    }
+
+    /**
+     * Alterna entre el modo Micrófono y Detenido.
+     */
+    async function toggleAnalyzer() {
+        if (rtaRunning && !toneRunning) {
+            stopAnalyzer();
+        } else {
+            if (toneRunning) stopTestTone(); 
+            await startAnalyzer();
+        }
+    }
+    
+    /**
+     * Actualiza el valor del GainNode y el display.
+     */
+    function updateGain() {
+        const gainValue = parseFloat(gainControl.value);
+        document.getElementById('gainValueDisplay').textContent = `${gainValue.toFixed(1)}x`;
+        if (gainNode) {
+            // Rampa suave para evitar clicks
+            gainNode.gain.setTargetAtTime(gainValue, audioContext.currentTime, 0.01); 
+        }
+    }
+
+    /**
+     * Sincroniza el deslizador, el campo de texto y el oscilador con el valor de frecuencia proporcionado.
+     * @param {number|string} value - La nueva frecuencia.
+     */
+    function syncFrequency(value) {
+        let freq = parseInt(value) || 440;
+        // Limitar la frecuencia a los rangos permitidos (20 a 20000 Hz)
+        freq = Math.min(20000, Math.max(20, freq));
+
+        // 1. Sincronizar Slider y Input
+        if (testToneSlider.value != freq) {
+            testToneSlider.value = freq;
+        }
+        if (testToneInput.value != freq) {
+            testToneInput.value = freq;
+        }
+
+        // 2. Actualizar Display
+        let displayValue = freq;
+        if (freq >= 1000) {
+            displayValue = (freq / 1000).toFixed(1) + ' kHz';
+        } else {
+            displayValue = freq + ' Hz';
+        }
+        testToneFreqDisplay.textContent = displayValue;
+
+        // 3. Actualizar Oscilador si está activo
+        if (toneRunning && oscillator) {
+            oscillator.frequency.setTargetAtTime(freq, audioContext.currentTime, 0.01); 
+        }
+    }
+    
+    /** Handler para el deslizador */
+    function handleSliderFreq(value) {
+        syncFrequency(value);
+    }
+    
+    /** Handler para el campo de entrada manual */
+    function handleInputFreq(value) {
+        // La función syncFrequency se encarga de validar y sincronizar el valor
+        syncFrequency(value); 
+    }
+
+    /**
+     * Alterna entre generar tono y detener tono.
+     */
+    function toggleTestTone() {
+        if (toneRunning) {
+            stopTestTone();
+        } else {
+            if (rtaRunning) stopAnalyzer(); 
+            startTestTone();
+        }
+    }
+    
+    /**
+     * Inicia el Analizador RTA usando una onda sinusoidal.
+     */
+    async function startTestTone() {
+        statusElement.className = 'status-message info';
+        statusElement.textContent = 'Paso 1: Inicializando AudioContext para Tono de Prueba...';
+        toneButton.disabled = true;
+
+        try {
+            await initAudioContext();
+            
+            cleanupAudioSystem(false); 
+
+            // 1. Crear Nodos
+            gainNode = audioContext.createGain(); 
+            analyser = audioContext.createAnalyser();
+            oscillator = audioContext.createOscillator();
+            
+            updateAnalyzerSettings(); 
+            
+            // 2. Conexiones: Oscilador -> Ganancia -> Analizador -> Destino
+            oscillator.connect(gainNode);
+            gainNode.connect(analyser);
+            gainNode.connect(audioContext.destination); // El tono es audible
+
+            // 3. Configurar Tono
+            const freq = parseFloat(testToneInput.value) || 440; 
+            oscillator.frequency.setValueAtTime(freq, audioContext.currentTime);
+            oscillator.type = 'sine';
+            
+            updateGain(); 
+            
+            oscillator.start();
+            
+            rtaRunning = true;
+            toneRunning = true;
+
+            requestAnimationFrame(drawRTA);
+            
+            toneButton.textContent = 'Detener Tono';
+            toneButton.className = toneButton.className.replace('bg-blue-500 hover:bg-blue-600', 'bg-yellow-600 hover:bg-yellow-700');
+            toneButton.disabled = false;
+            
+            statusElement.className = 'status-message success';
+            // Asegurarse de que el display esté sincronizado antes de mostrar el mensaje
+            syncFrequency(freq); 
+            statusElement.textContent = `DIAGNÓSTICO ACTIVO: Tono de ${testToneFreqDisplay.textContent} generado.`;
+
+        } catch(e) {
+            console.error('Error al generar tono de prueba:', e);
+            statusElement.className = 'status-message error';
+            statusElement.textContent = 'Error al generar tono. Revise la Consola (F12) para detalles.';
+            toneButton.disabled = false;
+            cleanupAudioSystem(true); 
+        }
+    }
+    
+    /**
+     * Detiene la generación del tono de prueba.
+     */
+    function stopTestTone() {
+        if (oscillator) {
+            try {
+                oscillator.stop(audioContext.currentTime + 0.05); 
+            } catch(e) {}
+            oscillator.disconnect();
+            oscillator = null;
+        }
+        
+        toneRunning = false;
+        toneButton.textContent = 'Generar Tono';
+        toneButton.className = toneButton.className.replace('bg-yellow-600 hover:bg-yellow-700', 'bg-blue-500 hover:bg-blue-600');
+        
+        stopAnalyzer(true); 
+    }
+
+    /**
+     * Inicia el Analizador RTA y obtiene el flujo del micrófono.
+     */
+    async function startAnalyzer() {
+        rtaButton.disabled = true;
+        rtaButton.textContent = 'Inicializando...';
+        statusElement.className = 'status-message info';
+        statusElement.textContent = 'Paso 1: Creando AudioContext y solicitando permiso de micrófono...';
+        
+        try {
+            await initAudioContext();
+            
+            cleanupAudioSystem(false); 
+
+            stream = await navigator.mediaDevices.getUserMedia({ 
+                audio: {
+                    echoCancellation: false,
+                    noiseSuppression: false,
+                    autoGainControl: false,
+                }
+            });
+            console.log("Flujo de micrófono obtenido con éxito.");
+            statusElement.textContent = 'Paso 2: Conectando flujo de audio y creando nodos...';
+
+            source = audioContext.createMediaStreamSource(stream);
+            analyser = audioContext.createAnalyser();
+            gainNode = audioContext.createGain(); 
+            
+            updateAnalyzerSettings(); 
+            
+            // CONEXIÓN CRÍTICA: Micrófono -> GainNode -> Analizador.
+            source.connect(gainNode); 
+            gainNode.connect(analyser);
+            
+            updateGain(); 
+
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            
+            rtaRunning = true;
+            
+            rtaButton.disabled = false;
+            rtaButton.textContent = 'Detener RTA';
+            rtaButton.className = 'main-button stop';
+            statusElement.className = 'status-message success';
+            statusElement.textContent = `Micrófono activo. Utiliza el deslizador "Ganancia de Micrófono" para amplificar la señal.`;
+            
+            requestAnimationFrame(drawRTA);
+
+        } catch (err) {
+            console.error('Error al acceder al micrófono o AudioContext: ', err);
+            
+            let message = 'Error: No se pudo iniciar el micrófono. ';
+            if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+                message = 'Error CRÍTICO: Permiso de Micrófono DENEGADO. Revise la configuración del navegador y recargue la página.';
+            } else if (err.name === 'NotReadableError') {
+                message = 'Error: El micrófono está ocupado por otra aplicación.';
+            }
+
+            statusElement.className = 'status-message error';
+            statusElement.textContent = message + " Active la consola (F12) para ver el error completo.";
+            rtaButton.disabled = false;
+            rtaButton.textContent = 'Iniciar Micrófono / RTA';
+            rtaButton.className = 'main-button';
+            rtaRunning = false;
+            
+            cleanupAudioSystem(true);
+        }
+    }
+
+    /**
+     * Limpia y cierra todos los nodos de audio y el stream.
+     */
+    function cleanupAudioSystem(closeContext = true) {
+        if (animationFrameId) {
+            cancelAnimationFrame(animationFrameId);
+        }
+        
+        if (oscillator) {
+            try {
+                // Parada suave para evitar clicks
+                oscillator.stop(audioContext.currentTime + 0.05); 
+            } catch(e) {}
+            oscillator.disconnect();
+            oscillator = null;
+        }
+
+        // El nodo de filtro (filterNode) fue eliminado
+        
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+
+        if (source) {
+            source.disconnect();
+            source = null;
+        }
+
+        if (gainNode) { 
+            gainNode.disconnect();
+            gainNode = null;
+        }
+        
+        if (analyser) {
+            analyser.disconnect();
+            analyser = null;
+        }
+
+        if (audioContext && audioContext.state !== 'closed' && closeContext) {
+            audioContext.close().catch(e => console.error("Error al cerrar AudioContext:", e));
+            audioContext = null;
+        }
+
+        rtaRunning = false;
+        toneRunning = false;
+        levelBar.style.width = '0%'; 
+        selectedBarIndex = -1; // Resetear índice de selección
+        selectedFreqDisplay.textContent = 'Tocar para Analizar Banda';
+    }
+
+    /**
+     * Detiene el flujo de audio y el bucle de dibujo.
+     */
+    function stopAnalyzer(closeContext = true) {
+        cleanupAudioSystem(closeContext);
+        
+        if (closeContext) {
+            const minDecibels = parseInt(document.getElementById('dbRangeSelect').value);
+            drawGrid(minDecibels, SAMPLE_RATE_DEFAULT); 
+            
+            rtaButton.textContent = 'Iniciar Micrófono / RTA';
+            rtaButton.className = 'main-button';
+            document.getElementById('peakFreqDisplay').textContent = 'Pico Detectado: -- Hz';
+
+            if (!toneRunning) {
+                statusElement.className = 'status-message info';
+                statusElement.textContent = 'Analizador detenido. Haz clic en Iniciar.';
+            }
+        }
+    }
+
+    /**
+     * Aplica la configuración de los selectores al AnalyserNode (si existe).
+     */
+    function updateAnalyzerSettings() {
+        const fftSize = parseInt(document.getElementById('fftSizeSelect').value);
+        const smoothing = parseFloat(document.getElementById('smoothingSelect').value);
+        const minDecibels = parseInt(document.getElementById('dbRangeSelect').value);
+        
+        if (analyser) {
+            analyser.fftSize = fftSize;
+            analyser.smoothingTimeConstant = smoothing;
+            analyser.minDecibels = minDecibels;
+            analyser.maxDecibels = MAX_DB;
+            
+            dataArray = new Uint8Array(analyser.frequencyBinCount);
+            timeDomainData = new Uint8Array(analyser.fftSize); 
+        }
+
+        const sampleRate = audioContext ? audioContext.sampleRate : SAMPLE_RATE_DEFAULT;
+        drawGrid(minDecibels, sampleRate);
+    }
+    
+    function setViewType() { 
+        if (analyser) {
+             drawRTA();
+        }
+    }
+
+    // ====================================================================
+    // FUNCIONES DE DIBUJO Y VISUALIZACIÓN
+    // ====================================================================
+    
+    /**
+     * Calcula el nivel RMS (Root Mean Square) para el medidor de entrada.
+     */
+    function calculateRMS(data) {
+        let sumOfSquares = 0;
+        for (let i = 0; i < data.length; i++) {
+            const normalized = (data[i] / 128) - 1; 
+            sumOfSquares += normalized * normalized;
+        }
+        const rms = Math.sqrt(sumOfSquares / data.length);
+        return rms;
+    }
+
+    /**
+     * Dibuja la cuadrícula logarítmica y la escala de dB.
+     */
+    function drawGrid(minDecibels, sampleRate) {
+        const width = canvas.width;
+        const height = canvas.height;
+        const dbRange = MAX_DB - minDecibels;
+        const maxFreq = sampleRate / 2; 
+        
+        const logStart = Math.log10(MIN_AUDIBLE_FREQ); 
+        const logEnd = Math.log10(maxFreq);
+        const logRange = logEnd - logStart;
+
+        canvasContext.clearRect(0, 0, width, height);
+        canvasContext.fillStyle = '#0d1117'; 
+        canvasContext.fillRect(0, 0, width, height);
+        
+        canvasContext.strokeStyle = GRID_COLOR;
+        canvasContext.font = '10px Inter';
+        canvasContext.fillStyle = TEXT_COLOR;
+        canvasContext.textAlign = 'right';
+
+        // 1. DIBUJAR LÍNEAS HORIZONTALES (ESCALA DE DECIBELIOS)
+        const dbSteps = 6; 
+        const stepSize = dbRange / dbSteps;
+        
+        for (let i = 0; i <= dbSteps; i++) {
+            const dbValue = MAX_DB - (i * stepSize);
+            const y = height * (1 - (dbValue - minDecibels) / dbRange);
+
+            canvasContext.beginPath();
+            canvasContext.moveTo(START_X_OFFSET, y); 
+            canvasContext.lineTo(width, y);
+            canvasContext.lineWidth = (i === dbSteps || dbValue === 0) ? 1.5 : 0.5; 
+            canvasContext.strokeStyle = (dbValue === 0) ? HIGHLIGHT_COLOR : GRID_COLOR;
+            canvasContext.stroke();
+
+            canvasContext.fillText(`${dbValue.toFixed(0)} dB`, START_X_OFFSET - 5, y + 3);
+        }
+        
+        // 2. DIBUJAR LÍNEAS VERTICALES (ESCALA DE FRECUENCIA - LOGARÍTMICA)
+        canvasContext.textAlign = 'center';
+        const freqLabels = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+        
+        for (let freq of freqLabels) {
+            if (freq < MIN_AUDIBLE_FREQ || freq > maxFreq) continue; 
+            
+            const logFreq = Math.log10(freq);
+            const normalizedLog = (logFreq - logStart) / logRange;
+            const x = START_X_OFFSET + normalizedLog * (width - START_X_OFFSET);
+            
+            canvasContext.beginPath();
+            canvasContext.moveTo(x, 0);
+            canvasContext.lineTo(x, height);
+            canvasContext.lineWidth = (freq === 1000) ? 1.5 : 0.5;
+            canvasContext.strokeStyle = GRID_COLOR;
+            canvasContext.stroke();
+
+            let label = freq >= 1000 ? `${(freq/1000).toFixed(0)}k` : `${freq}`;
+            canvasContext.fillText(label, x, height - 5);
+        }
+    }
+
+    /**
+     * Bucle principal de dibujo del Analizador RTA.
+     */
+    function drawRTA() {
+        animationFrameId = requestAnimationFrame(drawRTA);
+
+        if (!analyser || !dataArray || !timeDomainData) return;
+
+        // 1. Obtener datos y actualizar el medidor de nivel (Time Domain)
+        if (rtaRunning) { 
+            analyser.getByteTimeDomainData(timeDomainData);
+            const rms = calculateRMS(timeDomainData);
+            const levelPercentage = Math.min(100, rms * 150); 
+            levelBar.style.width = `${levelPercentage.toFixed(0)}%`;
+        }
+
+        // 2. Obtener los datos de frecuencia (Frequency Domain)
+        analyser.getByteFrequencyData(dataArray);
+
+        const width = canvas.width;
+        const height = canvas.height;
+        const bufferLength = analyser.frequencyBinCount;
+        const viewType = document.getElementById('viewTypeSelect').value;
+        const sampleRate = audioContext ? audioContext.sampleRate : SAMPLE_RATE_DEFAULT;
+        const minDecibels = analyser.minDecibels;
+        
+        const maxFreq = sampleRate / 2;
+        const logStart = Math.log10(MIN_AUDIBLE_FREQ); 
+        const logEnd = Math.log10(maxFreq);
+        const logRange = logEnd - logStart;
+        
+        // 3. Redibujar la cuadrícula
+        drawGrid(minDecibels, sampleRate);
+        
+        // 4. Encontrar y mostrar Frecuencia Pico
+        let maxIndex = -1;
+        let maxValue = -1; 
+        
+        for(let i = 0; i < bufferLength; i++) {
+            if(dataArray[i] > maxValue) {
+                maxValue = dataArray[i];
+                maxIndex = i;
+            }
+        }
+        
+        const noiseFloorThreshold = 50; 
+        
+        if (maxIndex !== -1 && maxValue > noiseFloorThreshold) {
+            const peakFreq = (maxIndex * sampleRate) / analyser.fftSize;
+            document.getElementById('peakFreqDisplay').textContent = `Pico Detectado: ${peakFreq.toFixed(1)} Hz`;
+        } else {
+            document.getElementById('peakFreqDisplay').textContent = `Pico Detectado: -- Hz`;
+        }
+        
+        // 5. DIBUJAR EL ESPECTRO (LÍNEA O BARRAS)
+
+        if (viewType === 'line') {
+             // DIBUJO DE LÍNEA
+             canvasContext.lineWidth = 3;
+            canvasContext.strokeStyle = PRIMARY_COLOR;
+            canvasContext.beginPath();
+            
+            let firstPoint = true;
+            
+            for (let i = 0; i < bufferLength; i++) {
+                const freq = (i * sampleRate) / analyser.fftSize;
+                
+                let freqToMap = Math.max(freq, MIN_AUDIBLE_FREQ);
+                
+                const logFreq = Math.log10(freqToMap);
+                const normalizedLog = Math.min(1, Math.max(0, (logFreq - logStart) / logRange)); 
+                const x = START_X_OFFSET + normalizedLog * (width - START_X_OFFSET);
+                
+                const valueDb = MAX_DB + (dataArray[i] / 255) * (minDecibels - MAX_DB);
+                const normalizedValue = (valueDb - minDecibels) / (MAX_DB - minDecibels);
+                const y = height - (normalizedValue * height);
+
+
+                if (firstPoint) {
+                    canvasContext.moveTo(x, y);
+                    firstPoint = false;
+                } else {
+                    canvasContext.lineTo(x, y);
+                }
+
+                if (freq >= maxFreq) break;
+            }
+
+            canvasContext.stroke();
+            
+            if (!firstPoint) {
+                const gradient = canvasContext.createLinearGradient(0, 0, 0, height);
+                gradient.addColorStop(0, PRIMARY_COLOR + '99'); 
+                gradient.addColorStop(0.5, PRIMARY_COLOR + '33'); 
+                gradient.addColorStop(1, PRIMARY_COLOR + '00'); 
+
+                canvasContext.lineTo(width, height); 
+                canvasContext.lineTo(START_X_OFFSET, height); 
+                canvasContext.closePath();
+                
+                canvasContext.fillStyle = gradient;
+                canvasContext.fill();
+            }
+
+        } else if (viewType === 'bar') {
+            // --- DIBUJO DE BARRAS RTA (60 Logarítmicas) ---
+            
+            const barStep = (width - START_X_OFFSET) / NUM_LOG_BARS; 
+            
+            for (let i = 0; i < NUM_LOG_BARS; i++) {
+                // 1. Calcular rango de frecuencia para la barra i
+                const freqStartRatio = (i / NUM_LOG_BARS);
+                const logFreqStart = logStart + freqStartRatio * logRange;
+                const freqStart = Math.pow(10, logFreqStart);
+
+                const freqEndRatio = ((i + 1) / NUM_LOG_BARS);
+                const logFreqEnd = logStart + freqEndRatio * logRange;
+                const freqEnd = Math.pow(10, logFreqEnd);
+
+                const binStart = Math.floor(freqStart * (analyser.fftSize / sampleRate));
+                const binEnd = Math.min(bufferLength, Math.ceil(freqEnd * (analyser.fftSize / sampleRate)));
+
+                let sumValue = 0;
+                let count = 0;
+                
+                for(let j = binStart; j < binEnd; j++) {
+                    if ((j * sampleRate) / analyser.fftSize >= MIN_AUDIBLE_FREQ) {
+                        sumValue += dataArray[j];
+                        count++;
+                    }
+                }
+                
+                let avgValue = 0;
+                if (count > 0) {
+                    avgValue = sumValue / count; 
+                }
+                
+                // 2. Calcular la posición y altura de la barra
+                const normalizedValue = avgValue / 255;
+                let barHeight = normalizedValue * height;
+                const y = height - barHeight;
+
+                const x = START_X_OFFSET + i * barStep; 
+                const barWidth = barStep - 1; 
+
+                // 3. Definir el color: Rojo si está seleccionada, o Gradiente Normal
+                if (i === selectedBarIndex) {
+                    canvasContext.fillStyle = HIGHLIGHT_COLOR;
+                    
+                    // Calcular el valor de dB real para mostrar en el display
+                    // Mapeo inverso de avgValue (0-255) a dB (minDecibels a 0)
+                    const valueDb = minDecibels + (avgValue / 255) * (MAX_DB - minDecibels);
+                    
+                    // Frecuencia central de la banda seleccionada
+                    const centerFreq = (freqStart + freqEnd) / 2;
+
+                    selectedFreqDisplay.textContent = `${centerFreq.toFixed(0)} Hz | ${valueDb.toFixed(1)} dB`;
+                } else {
+                    // Gradiente de color para las barras normales
+                    const gradient = canvasContext.createLinearGradient(x, height, x, 0);
+                    gradient.addColorStop(0, PRIMARY_COLOR + '30'); 
+                    gradient.addColorStop(0.5, PRIMARY_COLOR + 'AA');
+                    gradient.addColorStop(1, PRIMARY_COLOR); 
+                    canvasContext.fillStyle = gradient;
+                }
+
+                // 4. Dibujar la barra
+                if (barHeight > 1) { 
+                    canvasContext.fillRect(x, y, barWidth, barHeight);
+                }
+            }
+        }
+    }
+    
+    window.addEventListener('resize', () => {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        const sampleRate = audioContext ? audioContext.sampleRate : SAMPLE_RATE_DEFAULT;
+        const minDecibels = analyser ? analyser.minDecibels : parseInt(document.getElementById('dbRangeSelect').value);
+        drawGrid(minDecibels, sampleRate); 
+    });
+    
+</script>
+</body>
+</html>
